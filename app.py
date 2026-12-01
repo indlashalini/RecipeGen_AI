@@ -41,22 +41,60 @@ DB = Path(__file__).with_name("recipegen.db")
 # --------------------------------------------------
 
 st.markdown("""
+
 <style>
 
+/* Main application background */
 .stApp {
     background: linear-gradient(120deg, #fbfaf4, #f1f7ef);
+    color: #26352d !important;
 }
 
+/* Main headings */
+.stApp h1,
+.stApp h2,
+.stApp h3,
+.stApp h4,
+.stApp h5,
+.stApp h6 {
+    color: #174b3b !important;
+    font-weight: 700 !important;
+}
+
+/* Paragraphs and general text */
+.stApp p,
+.stApp li,
+.stApp label,
+.stMarkdown,
+.stMarkdown p {
+    color: #35463d !important;
+}
+
+/* Sidebar */
 section[data-testid="stSidebar"] {
     background: #f3f1e7;
 }
 
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] span {
+    color: #35463d !important;
+}
+
+/* Green hero banner */
 .hero {
     background: #174b3b;
     color: white;
     padding: 28px 32px;
     border-radius: 20px;
     margin-bottom: 18px;
+}
+
+.hero h1,
+.hero h2,
+.hero h3,
+.hero p {
+    color: #ffffff !important;
 }
 
 .hero h1 {
@@ -66,28 +104,58 @@ section[data-testid="stSidebar"] {
 
 .hero p {
     margin: 0;
-    color: #e4f1e8;
 }
 
+/* Recipe cards */
 .recipe-card {
     background: white;
+    color: #26352d;
     border: 1px solid #e5e8df;
     border-radius: 18px;
     padding: 22px;
     margin: 12px 0;
 }
 
+.recipe-card h1,
+.recipe-card h2,
+.recipe-card h3,
+.recipe-card p,
+.recipe-card li {
+    color: #26352d !important;
+}
+
+/* Small descriptions */
 .small-note {
-    color: #637166;
+    color: #637166 !important;
     font-size: .9rem;
 }
 
+/* Input labels */
+[data-testid="stWidgetLabel"],
+[data-testid="stWidgetLabel"] p {
+    color: #35463d !important;
+}
+
+/* Primary buttons */
 div.stButton > button[kind="primary"] {
     background: #205b43;
     border-color: #205b43;
+    color: white !important;
+}
+
+/* Secondary buttons */
+div.stButton > button {
+    color: #205b43;
+}
+
+/* Info and success messages */
+[data-testid="stAlert"] p {
+    color: inherit !important;
 }
 
 </style>
+</>
+
 """, unsafe_allow_html=True)
 
 
