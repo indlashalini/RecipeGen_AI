@@ -14,9 +14,9 @@ from dotenv import load_dotenv
 from recipe_engine import generate_recipes, parse_ingredients
 
 
-# --------------------------------------------------
+# ==================================================
 # CONFIGURATION
-# --------------------------------------------------
+# ==================================================
 
 load_dotenv()
 
@@ -36,21 +36,18 @@ GEMINI_API_URL = (
 DB = Path(__file__).with_name("recipegen.db")
 
 
-# --------------------------------------------------
+# ==================================================
 # CUSTOM DESIGN
-# --------------------------------------------------
+# ==================================================
 
 st.markdown("""
-
 <style>
 
-/* Main application background */
 .stApp {
     background: linear-gradient(120deg, #fbfaf4, #f1f7ef);
     color: #26352d !important;
 }
 
-/* Main headings */
 .stApp h1,
 .stApp h2,
 .stApp h3,
@@ -61,7 +58,6 @@ st.markdown("""
     font-weight: 700 !important;
 }
 
-/* Paragraphs and general text */
 .stApp p,
 .stApp li,
 .stApp label,
@@ -70,7 +66,6 @@ st.markdown("""
     color: #35463d !important;
 }
 
-/* Sidebar */
 section[data-testid="stSidebar"] {
     background: #f3f1e7;
 }
@@ -81,7 +76,6 @@ section[data-testid="stSidebar"] span {
     color: #35463d !important;
 }
 
-/* Green hero banner */
 .hero {
     background: #174b3b;
     color: white;
@@ -94,7 +88,7 @@ section[data-testid="stSidebar"] span {
 .hero h2,
 .hero h3,
 .hero p {
-    color: #ffffff !important;
+    color: white !important;
 }
 
 .hero h1 {
@@ -102,11 +96,6 @@ section[data-testid="stSidebar"] span {
     margin: 0 0 8px 0;
 }
 
-.hero p {
-    margin: 0;
-}
-
-/* Recipe cards */
 .recipe-card {
     background: white;
     color: #26352d;
@@ -116,58 +105,63 @@ section[data-testid="stSidebar"] span {
     margin: 12px 0;
 }
 
-.recipe-card h1,
-.recipe-card h2,
-.recipe-card h3,
-.recipe-card p,
-.recipe-card li {
+.recipe-card * {
     color: #26352d !important;
 }
 
-/* Small descriptions */
 .small-note {
     color: #637166 !important;
     font-size: .9rem;
 }
 
-/* Input labels */
 [data-testid="stWidgetLabel"],
 [data-testid="stWidgetLabel"] p {
-    color: #35463d !important;
+    color: #174b3b !important;
+    font-weight: 600 !important;
 }
 
-/* Primary buttons */
+.stApp input,
+.stApp textarea {
+    color: #26352d !important;
+    -webkit-text-fill-color: #26352d !important;
+    background-color: white !important;
+    opacity: 1 !important;
+}
+
+.stApp input::placeholder,
+.stApp textarea::placeholder,
+.stApp [data-baseweb="input"] input::placeholder,
+.stApp [data-baseweb="textarea"] textarea::placeholder {
+    color: #66756b !important;
+    -webkit-text-fill-color: #66756b !important;
+    opacity: 1 !important;
+}
+
 div.stButton > button[kind="primary"] {
     background: #205b43;
     border-color: #205b43;
     color: white !important;
 }
 
-/* Secondary buttons */
 div.stButton > button {
     color: #205b43;
 }
 
-/* Info and success messages */
 [data-testid="stAlert"] p {
     color: inherit !important;
 }
 
 </style>
-</>
-
 """, unsafe_allow_html=True)
 
 
-
-# --------------------------------------------------
+# ==================================================
 # DATABASE
-# --------------------------------------------------
+# ==================================================
 
 def init_db():
     with sqlite3.connect(DB) as con:
 
-        # Saved recipes
         con.execute("""
             CREATE TABLE IF NOT EXISTS favorites (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,7 +170,6 @@ def init_db():
             )
         """)
 
-        # Smart pantry storage
         con.execute("""
             CREATE TABLE IF NOT EXISTS pantry (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -191,24 +184,19 @@ def init_db():
 
 def save_favorite(recipe):
     with sqlite3.connect(DB) as con:
-        con.execute(
-            """
+        con.execute("""
             INSERT OR REPLACE INTO favorites(name, recipe_json)
             VALUES (?, ?)
-            """,
-            (recipe["name"], json.dumps(recipe))
-        )
+        """, (recipe["name"], json.dumps(recipe)))
 
 
 def get_favorites():
     with sqlite3.connect(DB) as con:
-        rows = con.execute(
-            """
+        rows = con.execute("""
             SELECT recipe_json
             FROM favorites
             ORDER BY id DESC
-            """
-        ).fetchall()
+        """).fetchall()
 
     return [json.loads(row[0]) for row in rows]
 
@@ -221,30 +209,26 @@ def delete_favorite(name):
         )
 
 
-# --------------------------------------------------
-# SMART PANTRY FUNCTIONS
-# --------------------------------------------------
+# ==================================================
+# SMART PANTRY
+# ==================================================
 
 def add_pantry_item(ingredient, quantity, unit, expiry_date):
     with sqlite3.connect(DB) as con:
-        con.execute(
-            """
-            INSERT INTO pantry (ingredient, quantity, unit, expiry_date)
+        con.execute("""
+            INSERT INTO pantry
+            (ingredient, quantity, unit, expiry_date)
             VALUES (?, ?, ?, ?)
-            """,
-            (ingredient.strip(), quantity, unit, expiry_date)
-        )
+        """, (ingredient.strip(), quantity, unit, expiry_date))
 
 
 def get_pantry_items():
     with sqlite3.connect(DB) as con:
-        rows = con.execute(
-            """
+        rows = con.execute("""
             SELECT id, ingredient, quantity, unit, expiry_date
             FROM pantry
             ORDER BY expiry_date ASC
-            """
-        ).fetchall()
+        """).fetchall()
 
     return [
         {
@@ -258,34 +242,6 @@ def get_pantry_items():
     ]
 
 
-
-# --------------------------------------------------
-# EXPIRY-BASED INGREDIENT PRIORITY
-# --------------------------------------------------
-
-def get_expiring_ingredients():
-    today = date.today()
-    pantry_items = get_pantry_items()
-
-    priority_ingredients = []
-
-    for item in pantry_items:
-        expiry = date.fromisoformat(item["expiry_date"])
-        days_left = (expiry - today).days
-
-        if 0 <= days_left <= 7 and item["quantity"] > 0:
-            priority_ingredients.append({
-                "ingredient": item["ingredient"],
-                "quantity": item["quantity"],
-                "unit": item["unit"],
-                "days_left": days_left
-            })
-
-    return sorted(
-        priority_ingredients,
-        key=lambda x: x["days_left"]
-    )
-
 def delete_pantry_item(item_id):
     with sqlite3.connect(DB) as con:
         con.execute(
@@ -294,13 +250,31 @@ def delete_pantry_item(item_id):
         )
 
 
-# Initialize database
+def get_expiring_ingredients():
+    today = date.today()
+    priority = []
+
+    for item in get_pantry_items():
+        expiry = date.fromisoformat(item["expiry_date"])
+        days_left = (expiry - today).days
+
+        if 0 <= days_left <= 7 and item["quantity"] > 0:
+            priority.append({
+                "ingredient": item["ingredient"],
+                "quantity": item["quantity"],
+                "unit": item["unit"],
+                "days_left": days_left
+            })
+
+    return sorted(priority, key=lambda x: x["days_left"])
+
+
 init_db()
 
 
-# --------------------------------------------------
+# ==================================================
 # INGREDIENT UTILITIES
-# --------------------------------------------------
+# ==================================================
 
 PANTRY_STAPLES = {
     "salt",
@@ -320,6 +294,25 @@ PANTRY_STAPLES = {
     "coriander powder"
 }
 
+ALIASES = {
+    "mushrooms": "mushroom",
+    "button mushrooms": "mushroom",
+    "tomatoes": "tomato",
+    "onions": "onion",
+    "potatoes": "potato",
+    "green chillies": "green chilli",
+    "green chilies": "green chilli",
+    "chillies": "chilli",
+    "chilies": "chilli",
+    "basmati rice": "rice",
+    "garlic cloves": "garlic",
+    "eggs": "egg",
+    "spring onions": "spring onion",
+    "capsicums": "capsicum",
+    "bell pepper": "capsicum",
+    "bell peppers": "capsicum"
+}
+
 
 def clean_name(value):
     value = str(value).lower().strip()
@@ -328,21 +321,8 @@ def clean_name(value):
 
 
 def ingredient_name(item):
-    """
-    Convert AI-generated ingredient descriptions into
-    comparable ingredient names.
-
-    Examples:
-    1 cup rice (available)       -> rice
-    150g mushroom (available)    -> mushroom
-    2 medium tomatoes            -> tomato
-    1 tbsp oil (pantry staple)   -> oil
-    4 cloves garlic, minced      -> garlic
-    """
-
     value = str(item).lower().strip()
 
-    # Remove AI-generated annotations.
     value = re.sub(r"\([^)]*\)", " ", value)
 
     value = re.sub(
@@ -353,7 +333,6 @@ def ingredient_name(item):
 
     value = clean_name(value)
 
-    # Remove leading quantities and units.
     value = re.sub(
         r"^\d+(\.\d+)?\s*"
         r"(cups?|tbsp|tablespoons?|tsp|teaspoons?|"
@@ -363,54 +342,36 @@ def ingredient_name(item):
         value
     )
 
-    # Remove common size and preparation descriptions.
-   
-    # Remove common size and preparation descriptions.
     value = re.sub(
         r"\b(large|medium|small|fresh|finely|roughly|"
         r"chopped|sliced|minced|crushed|grated|diced|"
-        r"pureed|peeled|soaked|boiled|cooked|"
-        r"thinly|thickly|quartered|halved|shredded|"
-        r"to taste|as needed)\b",
+        r"pureed|peeled|soaked|boiled|cooked|thinly|"
+        r"thickly|quartered|halved|shredded|to taste|as needed)\b",
         " ",
         value
     )
 
-
     value = " ".join(value.split())
 
-    aliases = {
-        "mushrooms": "mushroom",
-        "button mushrooms": "mushroom",
-        "tomatoes": "tomato",
-        "onions": "onion",
-        "potatoes": "potato",
-        "green chillies": "green chilli",
-        "green chilies": "green chilli",
-        "chillies": "chilli",
-        "chilies": "chilli",
-        "basmati rice": "rice",
-        "garlic cloves": "garlic",
-        "eggs": "egg",
-        "spring onions": "spring onion"
-    }
+    if value in ALIASES:
+        return ALIASES[value]
 
-    return aliases.get(value, value)
+    return value
 
 
 def is_pantry_staple(item):
-    return ingredient_name(item) in PANTRY_STAPLES
+    return ingredient_name(item) in {
+        ingredient_name(x) for x in PANTRY_STAPLES
+    }
 
 
 def is_available(item, available):
-    """
-    Check whether an ingredient is available in the user's
-    kitchen or is a common pantry staple.
-    """
-
     name = ingredient_name(item)
 
-    if name in PANTRY_STAPLES:
+    if not name:
+        return False
+
+    if is_pantry_staple(name):
         return True
 
     available_names = {
@@ -421,10 +382,71 @@ def is_available(item, available):
     return name in available_names
 
 
+def parse_user_ingredients(text):
+    """
+    Normalize user input and reject empty or malformed entries.
+    Does not silently turn arbitrary misspellings into ingredients.
+    """
 
-# --------------------------------------------------
+    if not text:
+        return []
+
+    items = []
+
+    for item in text.split(","):
+        normalized = ingredient_name(item)
+
+        if normalized and normalized not in items:
+            items.append(normalized)
+
+    return items
+
+
+def calculate_recipe_match(recipe_ingredients, available):
+    matched = []
+    missing = []
+    pantry = []
+
+    for item in recipe_ingredients:
+
+        normalized = ingredient_name(item)
+
+        if not normalized:
+            continue
+
+        if is_pantry_staple(item):
+            pantry.append(item)
+
+        elif is_available(item, available):
+            matched.append(item)
+
+        else:
+            missing.append(item)
+
+    total = len(matched) + len(missing)
+
+    coverage = round(
+        len(matched) / total * 100
+    ) if total else 0
+
+    return matched, missing, pantry, coverage
+
+
+def rank_recipes(recipes):
+    return sorted(
+        recipes,
+        key=lambda recipe: (
+            recipe.get("coverage_percent", 0),
+            len(recipe.get("matched_ingredients", [])),
+            -len(recipe.get("missing_ingredients", []))
+        ),
+        reverse=True
+    )
+
+
+# ==================================================
 # GEMINI AI RECIPE GENERATION
-# --------------------------------------------------
+# ==================================================
 
 def generate_ai_recipes(
     ingredients,
@@ -443,99 +465,73 @@ def generate_ai_recipes(
             "Gemini API key not found. Check your .env file."
         )
 
-   
-    # Ingredients entered manually by the user
-    available = [
-        clean_name(item)
-        for item in ingredients.split(",")
-        if clean_name(item)
-    ]
+    available = parse_user_ingredients(ingredients)
 
-    # Find pantry ingredients expiring within 7 days
     expiring_items = get_expiring_ingredients()
 
-    # Add expiring pantry ingredients to available ingredients
     priority_names = [
-        clean_name(item["ingredient"])
+        ingredient_name(item["ingredient"])
         for item in expiring_items
     ]
 
-    available = list(dict.fromkeys(available + priority_names))
+    available = list(dict.fromkeys(
+        available + priority_names
+    ))
 
-    # Prepare expiry information for Gemini
-    expiry_priority = "\n".join(
-        [
-            f"- {item['ingredient']}: "
-            f"{item['quantity']} {item['unit']}, "
-            f"expires in {item['days_left']} day(s)"
-            for item in expiring_items
-        ]
-    )
+    if not available:
+        raise ValueError(
+            "Please enter ingredients or add them to your pantry."
+        )
+
+    expiry_priority = "\n".join([
+        f"- {item['ingredient']}: {item['quantity']} "
+        f"{item['unit']}, expires in {item['days_left']} day(s)"
+        for item in expiring_items
+    ])
 
     if not expiry_priority:
         expiry_priority = "No ingredients are expiring within 7 days."
 
-    avoided = [
-        clean_name(item)
-        for item in avoid_text.split(",")
-        if clean_name(item)
-    ]
-
-    if not available:
-        raise ValueError(
-            "Please enter ingredients or add ingredients to your pantry."
-        )
-
+    avoided = parse_user_ingredients(avoid_text)
 
     prompt = f"""
-You are RecipeGen AI, an intelligent personalized cooking assistant.
+You are RecipeGen AI, an intelligent cooking assistant.
 
 Generate exactly 3 practical and different recipes.
 
-USER INFORMATION:
+Available ingredients:
+{available}
 
-Available ingredients: {available}
-
-EXPIRY PRIORITY INGREDIENTS:
-
+Ingredients expiring soon:
 {expiry_priority}
-
-IMPORTANT:
-- Prioritize ingredients that expire soon.
-- Use ingredients expiring within 1-3 days first.
-- Prefer recipes that combine multiple expiring ingredients.
-- Never recommend using already-expired ingredients.
-- Ingredients from the pantry are available to the user.
 
 Diet preference: {diet}
 Cuisine preference: {cuisine}
 Maximum cooking time: {max_time} minutes
 Approximate total budget: Indian Rupees {budget}
-Number of servings: {servings}
+Servings: {servings}
 Ingredients to strictly avoid: {avoided}
 
-IMPORTANT RECIPE RULES:
+IMPORTANT RULES:
 
-1. Prioritize ingredients already available to the user.
-2. Never include explicitly avoided ingredients.
-3. Follow the selected dietary preference.
-4. Respect the maximum cooking time.
-5. Keep the estimated total recipe cost within the budget.
-6. Avoid expensive or unusual ingredients.
-7. Common pantry staples such as water, salt and oil may be assumed.
-8. Give realistic ingredient quantities for the requested servings.
-9. Give clear, practical cooking instructions.
-10. Do not claim an ingredient is available unless the user entered it
-    or it is a common pantry staple.
-11. Clearly distinguish ingredients the user has from ingredients
-    they may need to buy.
-12. Recipes should be meaningfully different from each other.
-13. Nutrition and cost are estimates, not verified measurements.
+1. Prefer recipes using ingredients already available.
+2. Prefer recipes that use multiple available ingredients.
+3. Do not make all recipes depend on the same main ingredient.
+4. Never include avoided ingredients.
+5. Follow the selected dietary preference.
+6. Respect cooking time and budget.
+7. Common staples such as salt, water and oil may be assumed.
+8. Do not claim missing ingredients are available.
+9. Provide realistic quantities for the requested servings.
+10. Provide practical cooking steps.
+11. Nutrition and cost are estimates.
+12. Do not invent ingredients that the user has available.
+13. Prefer recipes with at least two available main ingredients
+    whenever possible.
+14. Do not recommend a recipe requiring mostly unavailable
+    ingredients when a better match is possible.
 
-Return ONLY valid JSON.
-Do not include Markdown or additional explanations.
-
-Use exactly this structure:
+Return ONLY valid JSON using this structure:
 
 {{
   "recipes": [
@@ -550,7 +546,7 @@ Use exactly this structure:
       "fat": 9,
       "ingredients": [
         "1 cup rice",
-        "200 g mushroom",
+        "1 onion",
         "1 tsp salt"
       ],
       "steps": [
@@ -570,9 +566,7 @@ Use exactly this structure:
     payload = {
         "contents": [
             {
-                "parts": [
-                    {"text": prompt}
-                ]
+                "parts": [{"text": prompt}]
             }
         ],
         "generationConfig": {
@@ -583,7 +577,6 @@ Use exactly this structure:
 
     response = None
 
-    # Retry once if Gemini temporarily returns server overload.
     for attempt in range(2):
 
         response = requests.post(
@@ -608,9 +601,8 @@ Use exactly this structure:
             f"{response.text[:500]}"
         )
 
-    result = response.json()
-
     try:
+        result = response.json()
         ai_text = (
             result["candidates"][0]["content"]["parts"][0]["text"]
         )
@@ -623,14 +615,13 @@ Use exactly this structure:
 
     except (KeyError, IndexError, TypeError, json.JSONDecodeError):
         raise ValueError(
-            "Gemini returned an unexpected recipe format. "
-            "Please try again."
+            "Gemini returned an unexpected recipe format."
         )
 
     final_recipes = []
     seen_names = set()
 
-    for recipe in generated[:3]:
+    for recipe in generated:
 
         if not isinstance(recipe, dict):
             continue
@@ -640,7 +631,6 @@ Use exactly this structure:
         if not isinstance(recipe_ingredients, list):
             continue
 
-        # Keep only valid text ingredients.
         recipe_ingredients = [
             str(item).strip()
             for item in recipe_ingredients
@@ -650,31 +640,17 @@ Use exactly this structure:
         if not recipe_ingredients:
             continue
 
-        # ------------------------------------------
-        # AVOIDANCE VALIDATION
-        # ------------------------------------------
-
-        recipe_ingredient_names = {
+        recipe_names = {
             ingredient_name(item)
             for item in recipe_ingredients
         }
 
-        avoided_names = {
-            ingredient_name(item)
-            for item in avoided
-        }
-
-        if recipe_ingredient_names.intersection(avoided_names):
+        if recipe_names.intersection(set(avoided)):
             continue
-
-        # ------------------------------------------
-        # TIME AND BUDGET VALIDATION
-        # ------------------------------------------
 
         try:
             minutes = int(recipe.get("minutes", 0))
             cost = float(recipe.get("cost", 0))
-
             calories = round(float(recipe.get("calories", 0)))
             protein = round(float(recipe.get("protein", 0)), 1)
             carbs = round(float(recipe.get("carbs", 0)), 1)
@@ -695,48 +671,11 @@ Use exactly this structure:
         ):
             continue
 
-        # ------------------------------------------
-        # INGREDIENT MATCHING
-        # ------------------------------------------
-
-        matched = []
-        missing = []
-        pantry_ingredients = []
-
-        for item in recipe_ingredients:
-
-            if is_pantry_staple(item):
-
-                pantry_ingredients.append(item)
-
-            elif is_available(item, available):
-
-                matched.append(item)
-
-            else:
-
-                missing.append(item)
-
-        # ------------------------------------------
-        # ACCURATE INGREDIENT COVERAGE
-        # ------------------------------------------
-
-        # Pantry staples are excluded from the calculation.
-        non_pantry_count = (
-            len(recipe_ingredients) - len(pantry_ingredients)
+        matched, missing, pantry, coverage = (
+            calculate_recipe_match(recipe_ingredients, available)
         )
 
-        coverage = round(
-            len(matched) / max(non_pantry_count, 1) * 100
-        )
-
-        # ------------------------------------------
-        # DUPLICATE RECIPE CHECK
-        # ------------------------------------------
-
-        name = str(
-            recipe.get("name", "AI Recipe")
-        ).strip()
+        name = str(recipe.get("name", "AI Recipe")).strip()
 
         if not name:
             name = "AI Recipe"
@@ -747,10 +686,6 @@ Use exactly this structure:
             continue
 
         seen_names.add(normalized_name)
-
-        # ------------------------------------------
-        # FINAL RECIPE OBJECT
-        # ------------------------------------------
 
         steps = recipe.get("steps", [])
 
@@ -767,39 +702,21 @@ Use exactly this structure:
             continue
 
         final_recipes.append({
-
             "name": name,
-
-            "description": str(
-                recipe.get("description", "")
-            ),
-
+            "description": str(recipe.get("description", "")),
             "minutes": minutes,
-
             "cost": round(cost),
-
             "calories": calories,
-
             "protein": protein,
-
             "carbs": carbs,
-
             "fat": fat,
-
             "ingredients": recipe_ingredients,
-
             "matched_ingredients": matched,
-
             "missing_ingredients": missing,
-
-            "pantry_ingredients": pantry_ingredients,
-
+            "pantry_ingredients": pantry,
             "coverage_percent": coverage,
-
             "steps": steps,
-
             "source": "Gemini AI"
-
         })
 
     if not final_recipes:
@@ -808,12 +725,12 @@ Use exactly this structure:
             "and avoidance checks. Try changing your preferences."
         )
 
-    return final_recipes
+    return rank_recipes(final_recipes[:3])
 
 
-# --------------------------------------------------
+# ==================================================
 # SESSION STATE
-# --------------------------------------------------
+# ==================================================
 
 if "recipes" not in st.session_state:
     st.session_state.recipes = []
@@ -822,14 +739,13 @@ if "generation_source" not in st.session_state:
     st.session_state.generation_source = ""
 
 
-# --------------------------------------------------
+# ==================================================
 # SIDEBAR
-# --------------------------------------------------
+# ==================================================
 
 with st.sidebar:
 
     st.markdown("## 🥬 RecipeGen AI")
-
     st.caption("Your intelligent kitchen companion")
 
     page = st.radio(
@@ -874,10 +790,9 @@ with st.sidebar:
     )
 
 
-
-# --------------------------------------------------
+# ==================================================
 # DISCOVER RECIPES
-# --------------------------------------------------
+# ==================================================
 
 if page == "Discover recipes":
 
@@ -906,17 +821,12 @@ if page == "Discover recipes":
 
         max_time = st.slider(
             "Maximum cooking time (minutes)",
-            10,
-            120,
-            45
+            10, 120, 45
         )
 
         budget = st.slider(
             "Approximate budget (₹)",
-            20,
-            1000,
-            200,
-            step=10
+            20, 1000, 200, step=10
         )
 
     with c2:
@@ -939,17 +849,18 @@ if page == "Discover recipes":
         use_container_width=True
     ):
 
-        if not parse_ingredients(ingredients):
+        parsed = parse_user_ingredients(ingredients)
+
+        if not parsed:
 
             st.warning("Please enter at least one ingredient.")
-
             st.session_state.recipes = []
             st.session_state.generation_source = ""
 
         else:
 
             with st.spinner(
-                "🤖 Gemini AI is creating personalized recipes..."
+                "🤖 Preparing personalized recipes..."
             ):
 
                 try:
@@ -975,7 +886,7 @@ if page == "Discover recipes":
 
                     try:
 
-                        st.session_state.recipes = generate_recipes(
+                        local_recipes = generate_recipes(
                             ingredients,
                             diet=diet,
                             cuisine=cuisine,
@@ -983,8 +894,39 @@ if page == "Discover recipes":
                             budget=budget,
                             servings=int(servings),
                             avoid_text=avoid,
-                            limit=4
+                            limit=10
                         )
+
+                        # Recalculate matches using the same
+                        # ingredient normalization functions.
+                        available = parsed + [
+                            ingredient_name(x["ingredient"])
+                            for x in get_expiring_ingredients()
+                        ]
+
+                        for recipe in local_recipes:
+
+                            recipe_ingredients = recipe.get(
+                                "ingredients", []
+                            )
+
+                            matched, missing, pantry, coverage = (
+                                calculate_recipe_match(
+                                    recipe_ingredients,
+                                    available
+                                )
+                            )
+
+                            recipe["matched_ingredients"] = matched
+                            recipe["missing_ingredients"] = missing
+                            recipe["pantry_ingredients"] = pantry
+                            recipe["coverage_percent"] = coverage
+
+                        # Prioritize recipes that use more
+                        # ingredients already available.
+                        local_recipes = rank_recipes(local_recipes)
+
+                        st.session_state.recipes = local_recipes[:4]
 
                         st.session_state.generation_source = (
                             "Local recipe engine"
@@ -1003,14 +945,13 @@ if page == "Discover recipes":
                             f"Recipe generation failed: {local_error}"
                         )
 
-    # --------------------------------------------------
-    # DISPLAY GENERATED RECIPES
-    # --------------------------------------------------
+    # ==================================================
+    # DISPLAY RECIPES
+    # ==================================================
 
     if st.session_state.recipes:
 
         st.divider()
-
         st.markdown("## 🍽️ Your personalized recipes")
 
         if st.session_state.generation_source == "Gemini AI":
@@ -1030,14 +971,13 @@ if page == "Discover recipes":
             with st.container(border=True):
 
                 st.caption(
-                    f"RECIPE {idx + 1}  •  "
+                    f"RECIPE {idx + 1} • "
                     f"{recipe.get('coverage_percent', 0)}% "
                     f"ingredient coverage"
                 )
 
                 st.subheader(recipe["name"])
-
-                st.write(recipe["description"])
+                st.write(recipe.get("description", ""))
 
                 m1, m2, m3, m4 = st.columns(4)
 
@@ -1061,20 +1001,17 @@ if page == "Discover recipes":
                     f"{recipe['protein']} g"
                 )
 
-                st.markdown(
-                    "**Ingredients used from your kitchen**"
-                )
+                st.markdown("**Ingredients used from your kitchen**")
 
                 st.write(
                     ", ".join(
                         recipe.get("matched_ingredients", [])
-                    ) or "—"
+                    ) or "No matching ingredients"
                 )
 
                 st.markdown("**Complete ingredients list**")
 
                 for item in recipe.get("ingredients", []):
-
                     st.write(f"• {item}")
 
                 if recipe.get("missing_ingredients"):
@@ -1082,14 +1019,12 @@ if page == "Discover recipes":
                     st.markdown("**You may need to buy**")
 
                     for item in recipe["missing_ingredients"]:
-
                         st.write(f"□ {item}")
 
                 else:
 
                     st.success(
-                        "You have all listed non-pantry ingredients "
-                        "for this recipe."
+                        "You have all listed non-pantry ingredients."
                     )
 
                 left, right = st.columns(2)
@@ -1099,7 +1034,6 @@ if page == "Discover recipes":
                     st.markdown("**Cooking method**")
 
                     for i, step in enumerate(recipe["steps"], 1):
-
                         st.write(f"**Step {i}.** {step}")
 
                 with right:
@@ -1107,7 +1041,7 @@ if page == "Discover recipes":
                     st.markdown("**Approximate nutrition**")
 
                     st.write(
-                        f"Carbohydrates: {recipe['carbs']} g  •  "
+                        f"Carbohydrates: {recipe['carbs']} g • "
                         f"Fat: {recipe['fat']} g"
                     )
 
@@ -1116,15 +1050,13 @@ if page == "Discover recipes":
                     if recipe.get("missing_ingredients"):
 
                         for item in recipe["missing_ingredients"]:
-
                             st.write(f"□ {item}")
 
                     else:
-
                         st.write("No listed ingredients missing.")
 
                     st.caption(
-                        "Nutrition and cost are AI-generated estimates, "
+                        "Nutrition and cost are estimates, "
                         "not verified or medical values."
                     )
 
@@ -1138,7 +1070,6 @@ if page == "Discover recipes":
                     ):
 
                         save_favorite(recipe)
-
                         st.success("Saved to your cookbook.")
 
                 with b2:
@@ -1173,9 +1104,9 @@ if page == "Discover recipes":
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # SMART PANTRY
-# --------------------------------------------------
+# ==================================================
 
 elif page == "Smart Pantry":
 
@@ -1187,8 +1118,6 @@ elif page == "Smart Pantry":
     )
 
     st.divider()
-
-    # ADD PANTRY INGREDIENT
     st.subheader("➕ Add an ingredient")
 
     with st.form("add_pantry_form"):
@@ -1253,8 +1182,6 @@ elif page == "Smart Pantry":
                 st.rerun()
 
     st.divider()
-
-    # DISPLAY PANTRY
     st.subheader("📦 My kitchen inventory")
 
     pantry_items = get_pantry_items()
@@ -1307,8 +1234,7 @@ elif page == "Smart Pantry":
                     )
 
                     st.write(
-                        f"Quantity: {item['quantity']} "
-                        f"{item['unit']}"
+                        f"Quantity: {item['quantity']} {item['unit']}"
                     )
 
                     st.write(
@@ -1347,9 +1273,10 @@ elif page == "Smart Pantry":
                         delete_pantry_item(item["id"])
                         st.rerun()
 
-# --------------------------------------------------
+
+# ==================================================
 # MY COOKBOOK
-# --------------------------------------------------
+# ==================================================
 
 elif page == "My cookbook":
 
@@ -1358,7 +1285,6 @@ elif page == "My cookbook":
     favorites = get_favorites()
 
     if not favorites:
-
         st.info("You haven't saved any recipes yet.")
 
     for i, recipe in enumerate(favorites):
@@ -1366,8 +1292,7 @@ elif page == "My cookbook":
         with st.container(border=True):
 
             st.subheader(recipe["name"])
-
-            st.write(recipe["description"])
+            st.write(recipe.get("description", ""))
 
             st.caption(
                 f"{recipe['minutes']} minutes • "
@@ -1400,13 +1325,12 @@ elif page == "My cookbook":
                 ):
 
                     delete_favorite(recipe["name"])
-
                     st.rerun()
 
 
-# --------------------------------------------------
+# ==================================================
 # ABOUT PROJECT
-# --------------------------------------------------
+# ==================================================
 
 else:
 
@@ -1431,7 +1355,8 @@ else:
     - Missing-ingredient shopping lists
     - Approximate nutrition information
     - SQLite cookbook and JSON downloads
-    - Local recipe engine fallback when AI is unavailable
+    - Local recipe engine fallback
+    - Expiry-based pantry prioritization
 
     **Future development**
 
